@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import Layout from '../../components/Layout';
 
@@ -19,6 +19,10 @@ import {
 } from '@mui/material';
 
 import { DataGrid } from '@mui/x-data-grid';
+import {
+  createComplaint,
+  getComplaints,
+} from '../../services/complaintService';
 
 export default function Complaints() {
   const [open, setOpen] = useState(false);
@@ -38,28 +42,27 @@ export default function Complaints() {
   const [description, setDescription] =
     useState('');
 
-  const [rows, setRows] = useState([
-    {
-      id: 1,
-      complaintId: 'CMP001',
-      guestName: 'Santosh',
-      roomNumber: '101',
-      category: 'Internet',
-      priority: 'HIGH',
-      status: 'OPEN',
-    },
-    {
-      id: 2,
-      complaintId: 'CMP002',
-      guestName: 'Alex',
-      roomNumber: '102',
-      category: 'Cleaning',
-      priority: 'MEDIUM',
-      status: 'RESOLVED',
-    },
-  ]);
+  const [rows, setRows] = useState<any[]>([]);
 
-  const handleSaveComplaint = () => {
+  useEffect(() => {
+    void loadComplaints();
+  }, []);
+
+  const loadComplaints = async () => {
+    try {
+      const complaints = await getComplaints();
+      setRows(
+        complaints.map((complaint: any) => ({
+          id: complaint.complaintId,
+          ...complaint,
+        })),
+      );
+    } catch (error) {
+      console.error('Unable to load complaints:', error);
+    }
+  };
+
+  const handleSaveComplaint = async () => {
     if (
       !guestName ||
       !roomNumber ||
@@ -72,26 +75,25 @@ export default function Complaints() {
       return;
     }
 
-    const newComplaint = {
-      id: rows.length + 1,
-      complaintId: `CMP00${rows.length + 1}`,
-      guestName,
-      roomNumber,
-      category,
-      priority,
-      description,
-      status: 'OPEN',
-    };
-
-    setRows([...rows, newComplaint]);
-
-    setGuestName('');
-    setRoomNumber('');
-    setCategory('');
-    setPriority('MEDIUM');
-    setDescription('');
-
-    setOpen(false);
+    try {
+      await createComplaint({
+        guestName,
+        roomNumber,
+        category,
+        priority,
+        description,
+      });
+      await loadComplaints();
+      setGuestName('');
+      setRoomNumber('');
+      setCategory('');
+      setPriority('MEDIUM');
+      setDescription('');
+      setOpen(false);
+    } catch (error) {
+      console.error('Unable to create complaint:', error);
+      alert('Unable to save the complaint. Please try again.');
+    }
   };
 
   const columns = [

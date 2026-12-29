@@ -12,10 +12,8 @@ import {
   getBookings,
   createBooking,
   updateBooking,
-  deleteBooking,
   checkoutBooking,
 } from '../../services/bookingService';
-
 import {
   Box,
   Button,
@@ -36,6 +34,7 @@ import {
 import EditIcon from '@mui/icons-material/Edit';
 
 import { DataGrid } from '@mui/x-data-grid';
+import type { GridColDef } from '@mui/x-data-grid';
 
 function calculateBookingCharge(
   roomPrice: number,
@@ -66,14 +65,6 @@ export default function Bookings() {
 
   const [editingBookingId, setEditingBookingId] =
     useState<string | null>(null);
-
-  const [
-deleteBookingId,
-setDeleteBookingId,
-] = useState<string | null>(
-null,
-);
- 
 
   const [guestName, setGuestName] =
     useState('');
@@ -310,6 +301,7 @@ const [
       const bookingData = {
         guestName,
         roomNumber,
+        stayType: selectedGuest.stayType,
         checkIn,
         checkOut:
          checkOut || null, 
@@ -412,7 +404,7 @@ console.error(error);
   );
 };
 
-  const columns = [
+  const columns: GridColDef[] = [
     {
       field: 'bookingId',
       headerName:

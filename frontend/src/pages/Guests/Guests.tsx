@@ -1,6 +1,5 @@
 
 import Layout from '../../components/Layout';
-import SearchBar from '../../components/SearchBar';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import IconButton from '@mui/material/IconButton';
@@ -16,8 +15,6 @@ getGuests,
 createGuest,
 updateGuest,
 deleteGuest,
-checkInGuest,
-checkOutGuest,
 approveGuest,
 rejectGuest,
 } from '../../services/guestService';
@@ -46,6 +43,7 @@ useState,
 } from 'react';
 
 import { DataGrid } from '@mui/x-data-grid';
+import type { GridColDef } from '@mui/x-data-grid';
 
 import dayjs, { Dayjs } from 'dayjs';
 
@@ -338,7 +336,7 @@ const handleRejectGuest =
     }
   };
 
-  const columns = [
+  const columns: GridColDef[] = [
     {
       field: 'guestId',
       headerName: 'Guest ID',

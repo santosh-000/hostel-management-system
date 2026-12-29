@@ -1,11 +1,11 @@
 import Layout from '../../components/Layout';
 
 import {
-  Grid,
   Card,
   CardContent,
   Typography,
   Box,
+  Grid,
 } from '@mui/material';
 
 import HotelIcon from '@mui/icons-material/Hotel';

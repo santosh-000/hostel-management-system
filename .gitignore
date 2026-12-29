@@ -11,3 +11,8 @@ coverage/
 !.env.example
 
 services/*/db/*.json
+target/
+data/
+*.mv.db
+*.trace.db
+test-plans/~$*.xlsx

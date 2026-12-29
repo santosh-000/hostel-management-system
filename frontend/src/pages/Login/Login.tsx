@@ -58,6 +58,11 @@ export default function Login() {
       );
 
       localStorage.setItem(
+        'accessToken',
+        response.accessToken,
+      );
+
+      localStorage.setItem(
         'role',
         response.user.role,
       );
