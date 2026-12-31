@@ -15,6 +15,7 @@ import {
 } from '@mui/material';
 
 import LogoutIcon from '@mui/icons-material/Logout';
+import AdminAssistant from './AdminAssistant';
 
 
 interface LayoutProps {
@@ -35,6 +36,7 @@ export default function Layout({
         'user',
       ) || '{}',
     );
+  const isAdmin = localStorage.getItem('role') === 'ADMIN';
 
   const openLogoutDialog =
     () => {
@@ -56,8 +58,9 @@ export default function Layout({
       style={{
         display: 'flex',
         width: '100%',
-        minHeight: '100dvh',
-        overflowX: 'hidden',
+        height: '100dvh',
+        minHeight: 0,
+        overflow: 'hidden',
         background: '#F9FAFB',
       }}
     >
@@ -67,6 +70,8 @@ export default function Layout({
         style={{
           flex: 1,
           minWidth: 0,
+          minHeight: 0,
+          height: '100%',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
@@ -116,6 +121,7 @@ export default function Layout({
           style={{
             flex: 1,
             minWidth: 0,
+            minHeight: 0,
             padding: 'clamp(12px, 2.2vw, 24px)',
             overflowY: 'auto',
             overflowX: 'auto',
@@ -175,6 +181,7 @@ export default function Layout({
           </Button>
         </DialogActions>
       </Dialog>
+      {isAdmin && <AdminAssistant />}
     </div>
   );
 }

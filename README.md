@@ -1,56 +1,85 @@
 # Hostel Management System
 
-The application keeps its React/Vite user interface and uses a Java 17+ Spring Boot API. The API is a modular monolith with controller, DTO, service, repository, and JPA entity layers for authentication, rooms, bookings/payments, guest registrations, complaints, and housekeeping.
+The backend is organized as independently deployable Spring Boot services behind a Spring Cloud API gateway:
 
-## Run locally
+- **Identity service** owns registration, login, and user accounts.
+- **Reservation service** owns rooms, bookings, and payments.
+- **Guest service** owns guest registration and check-in records.
+- **Operations service** owns complaints, housekeeping, daily meal menus, and SMS notifications.
+- **Common security library** shares JWT validation, API errors, and security configuration; each service still owns its application and database.
 
-1. Start the API from `services/springboot-backend` with Maven:
+The frontend continues to call one API origin at `http://localhost:8080/api`.
 
-   ```powershell
-   mvn spring-boot:run
-   ```
+## Run locally with Docker Compose
 
-   It listens on `http://localhost:8080`. By default it uses a persistent H2 database at `services/springboot-backend/data/hostel-management`.
-
-2. Register a user from the UI. To create an administrator, set `APP_ADMIN_EMAIL` and `APP_ADMIN_PASSWORD` before starting the API. The password must be at least eight characters; an account is seeded only when that email is not already registered.
-
-3. Use Node.js 20.19+ and start the UI:
-
-   ```powershell
-   cd frontend
-   npm ci
-   npm run dev
-   ```
-
-   The UI calls `http://localhost:8080/api` by default. Override it with `VITE_API_BASE_URL` in `frontend/.env.local`.
-
-## PostgreSQL
-
-For PostgreSQL, start the included database container:
+Use Java 17+ and Docker Compose:
 
 ```powershell
-docker compose -f services/springboot-backend/docker-compose.yml up -d
-$env:DB_URL = "jdbc:postgresql://localhost:5432/hostel_management"
-$env:DB_USERNAME = "hostel"
-$env:DB_PASSWORD = "hostel-local-password"
-$env:APP_ADMIN_EMAIL = "admin@example.com"
-$env:APP_ADMIN_PASSWORD = "replace-this-password"
-cd services/springboot-backend
-mvn spring-boot:run
+docker compose -f services/docker-compose.yml up --build
 ```
 
-Flyway applies versioned schema migrations at startup. Set `JWT_SECRET` to a long, unique secret and configure `CORS_ALLOWED_ORIGINS` for the deployed UI before exposing the API publicly. The default JWT key and PostgreSQL credentials are development-only.
+The gateway listens on `http://localhost:8080`. Compose starts four service-specific PostgreSQL databases; Flyway initializes each schema. To create an administrator, set `APP_ADMIN_EMAIL` and `APP_ADMIN_PASSWORD` in the shell before starting Compose. The password must be at least eight characters.
 
-## API
+Set `JWT_SECRET` to a unique secret of at least 32 characters and `DB_PASSWORD` before exposing the services beyond local development. The Compose defaults are development-only.
 
-All API paths are under `/api`. `/api/health`, registration, and login are public. Other endpoints require a bearer token from login. User accounts can access their own guest, booking, and complaint records; administrative changes require an `ADMIN` account.
+Start the UI separately:
 
-- `POST /api/auth/register`, `POST /api/auth/login`
-- `/api/rooms`
-- `/api/bookings` (including checkout and payments)
-- `/api/guests` (including registration, approval, check-in, and check-out)
-- `/api/complaints`
-- `/api/housekeeping` (administrator only)
-- `/api/notifications` (administrator only; SMS requires `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_PHONE_NUMBER`)
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
 
-Run backend tests with `mvn test` from `services/springboot-backend`. For a production-profile API, set `SPRING_PROFILES_ACTIVE=prod` and provide `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` (at least 32 characters), and `CORS_ALLOWED_ORIGINS`.
+`frontend/.env.example` points the UI at the local gateway. Set `VITE_API_BASE_URL` in `frontend/.env.local` to override it.
+
+## Run locally without Docker
+
+After packaging the services, run each command in its own PowerShell terminal from the repository root. Start the four domain services and then the gateway. Set the admin credentials before starting the identity service:
+
+```powershell
+$env:APP_ADMIN_EMAIL = "admin@example.com"
+$env:APP_ADMIN_PASSWORD = "Choose-a-password-123"
+java -jar services\identity-service\target\identity-service-1.0.0.jar
+```
+
+In the other terminals:
+
+```powershell
+java -jar services\reservation-service\target\reservation-service-1.0.0.jar
+java -jar services\guest-service\target\guest-service-1.0.0.jar
+java -jar services\operations-service\target\operations-service-1.0.0.jar
+java -jar services\gateway\target\gateway-service-1.0.0.jar
+```
+
+The Java gateway routes the UI’s existing API URL (`http://localhost:8080/api`) to services on ports 8081–8084. Each service uses its own H2 development database by default. If you override `JWT_SECRET`, set the same value in every service terminal; otherwise they cannot validate each other’s tokens.
+
+## Build and test services
+
+From the repository root, package the services or run the backend tests with:
+
+```powershell
+mvn -f services/pom.xml package
+mvn -f services/pom.xml test
+```
+
+## API routes
+
+The gateway preserves the existing `/api` route structure:
+
+- `/api/auth/**` → identity service
+- `/api/rooms/**` and `/api/bookings/**` → reservation service
+- `/api/guests/**` → guest service
+- `/api/complaints/**`, `/api/housekeeping/**`, `/api/meal-menus/**`, and `/api/notifications/**` → operations service
+- `/api/health` → reservation service
+
+Registration and login are public. Other endpoints require a bearer token. User accounts can access their own guest, booking, and complaint records; administrative changes require an `ADMIN` account.
+
+## Database ownership
+
+Each service has its own database and Flyway migration history. The initial service schemas are initialized when their databases are first created. Existing data in the former single backend database is not copied automatically; migrate/export that data before switching an existing deployment.
+
+Guest approval and rejection send an SMS to the phone number on the guest registration. Configure `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_PHONE_NUMBER` in the operations service environment for delivery. Without these values, the registration status still changes and the admin sees that SMS delivery failed. The frontend uses the gateway URL, configurable with `VITE_API_BASE_URL`.
+
+## Admin assistant
+
+The admin-only assistant is available from the floating button in the UI. It uses local query matching with the authenticated APIs to answer questions about rooms, bookings, guest records (including contact and stay details), pending registrations, complaints, today's arrivals/departures, and the food menu. It does not use a generative AI model or send hostel data to an external provider.

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import axios from 'axios';
 
 import Layout from '../../components/Layout';
 import SearchBar from '../../components/SearchBar';
@@ -329,7 +330,13 @@ guestId:
 selectedGuest.guestId,
 email:
 selectedGuest.email,
-...bookingData,
+guestName,
+roomNumber,
+stayType: selectedGuest.stayType,
+checkIn,
+checkOut: checkOut || null,
+dueDate: paymentDueDate,
+totalAmount,
 });
 if (
 response.success ===
@@ -358,6 +365,10 @@ null,
 setOpen(false);
 } catch (error) {
 console.error(error);
+const message = axios.isAxiosError<{ message?: string }>(error)
+  ? error.response?.data?.message
+  : undefined;
+alert(message ?? 'Unable to save booking. Please try again.');
 }
 };
   const filteredRows =

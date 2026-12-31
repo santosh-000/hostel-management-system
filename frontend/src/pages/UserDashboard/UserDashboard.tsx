@@ -19,10 +19,16 @@ import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlin
 import HotelOutlinedIcon from '@mui/icons-material/HotelOutlined';
 import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded';
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
+import RestaurantMenuRoundedIcon from '@mui/icons-material/RestaurantMenuRounded';
 import { useNavigate } from 'react-router-dom';
 import Layout from '../../components/Layout';
 import { getBookings } from '../../services/bookingService';
 import { getGuests } from '../../services/guestService';
+import {
+  getDailyMealMenu,
+  getLocalDateKey,
+} from '../../services/mealMenuService';
+import type { DailyMealMenu } from '../../services/mealMenuService';
 
 interface UserDetails {
   name?: string;
@@ -178,6 +184,9 @@ export default function UserDashboard() {
   const [booking, setBooking] = useState<BookingRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [dailyMenu, setDailyMenu] = useState<DailyMealMenu | null>(null);
+  const [menuLoading, setMenuLoading] = useState(true);
+  const [menuLoadError, setMenuLoadError] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -233,6 +242,32 @@ export default function UserDashboard() {
       active = false;
     };
   }, [user?.email]);
+
+  useEffect(() => {
+    let active = true;
+    const loadTodayMenu = async () => {
+      try {
+        const menu = await getDailyMealMenu(getLocalDateKey());
+        if (active) {
+          setDailyMenu(menu);
+        }
+      } catch (error) {
+        console.error('Unable to load today’s food menu:', error);
+        if (active) {
+          setMenuLoadError(true);
+        }
+      } finally {
+        if (active) {
+          setMenuLoading(false);
+        }
+      }
+    };
+
+    void loadTodayMenu();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const status = registration?.status || 'PENDING_APPROVAL';
   const statusColor =
@@ -530,6 +565,88 @@ export default function UserDashboard() {
             </CardContent>
           </Card>
         </Box>
+
+        <Card
+          sx={{
+            mt: 2,
+            borderRadius: 3,
+            border: '1px solid #eceef2',
+            boxShadow: '0 8px 24px rgba(38, 50, 71, 0.045)',
+          }}
+        >
+          <CardContent sx={{ p: { xs: 2.5, sm: 3 } }}>
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1.5,
+                mb: 2,
+              }}
+            >
+              <RestaurantMenuRoundedIcon sx={{ color: '#8a6b55' }} />
+              <Box>
+                <Typography variant="h6" sx={{ fontWeight: 750, color: '#263247' }}>
+                  Today’s food menu
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {formatDate(getLocalDateKey())}
+                </Typography>
+              </Box>
+            </Box>
+
+            {menuLoading ? (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 1 }}>
+                <CircularProgress size={20} />
+                <Typography color="text.secondary">Loading today’s menu…</Typography>
+              </Box>
+            ) : menuLoadError ? (
+              <Alert severity="error" sx={{ borderRadius: 2 }}>
+                Today’s food menu could not be loaded. Please refresh to try again.
+              </Alert>
+            ) : !dailyMenu?.breakfast && !dailyMenu?.lunch && !dailyMenu?.dinner ? (
+              <Typography color="text.secondary">
+                The menu for today has not been posted yet.
+              </Typography>
+            ) : (
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: {
+                    xs: '1fr',
+                    md: 'repeat(3, minmax(0, 1fr))',
+                  },
+                  gap: 1.5,
+                }}
+              >
+                {[
+                  ['Breakfast', dailyMenu.breakfast],
+                  ['Lunch', dailyMenu.lunch],
+                  ['Dinner', dailyMenu.dinner],
+                ].map(([label, items]) => (
+                  <Box
+                    key={label}
+                    sx={{
+                      p: 2,
+                      borderRadius: 2,
+                      bgcolor: '#fbf8f3',
+                      border: '1px solid #eee7de',
+                    }}
+                  >
+                    <Typography sx={{ fontWeight: 700, color: '#765739', mb: 0.75 }}>
+                      {label}
+                    </Typography>
+                    <Typography
+                      color="text.secondary"
+                      sx={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}
+                    >
+                      {items || 'Not posted'}
+                    </Typography>
+                  </Box>
+                ))}
+              </Box>
+            )}
+          </CardContent>
+        </Card>
       </Box>
     </Layout>
   );

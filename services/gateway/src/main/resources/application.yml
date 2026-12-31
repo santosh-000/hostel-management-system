@@ -1,0 +1,64 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials RETAIN_FIRST
+      globalcors:
+        add-to-simple-url-handler-mapping: true
+        cors-configurations:
+          '[/**]':
+            allowedOrigins:
+              - http://localhost:5173
+              - http://127.0.0.1:5173
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowedHeaders:
+              - Authorization
+              - Content-Type
+      routes:
+        - id: health
+          uri: ${RESERVATION_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/health
+        - id: identity
+          uri: ${IDENTITY_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/api/auth/**
+        - id: reservation-rooms
+          uri: ${RESERVATION_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/rooms,/api/rooms/**
+        - id: reservation-bookings
+          uri: ${RESERVATION_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/bookings,/api/bookings/**
+        - id: guests
+          uri: ${GUEST_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/api/guests,/api/guests/**
+        - id: complaints
+          uri: ${OPERATIONS_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/complaints,/api/complaints/**
+        - id: housekeeping
+          uri: ${OPERATIONS_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/housekeeping,/api/housekeeping/**
+        - id: notifications
+          uri: ${OPERATIONS_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/notifications,/api/notifications/**
+        - id: meal-menus
+          uri: ${OPERATIONS_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/meal-menus,/api/meal-menus/**

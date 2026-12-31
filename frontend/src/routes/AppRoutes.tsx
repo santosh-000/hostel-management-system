@@ -22,6 +22,7 @@ import GuestRegistration from '../pages/GuestRegistration/GuestRegistration';
 import UserDashboard from '../pages/UserDashboard/UserDashboard';
 import Payments from '../pages/Payments/Payments';
 import MyPayments from '../pages/MyPayments/MyPayments';
+import MealMenu from '../pages/MealMenu/MealMenu';
 
 export default function AppRoutes() {
   return (
@@ -111,10 +112,28 @@ export default function AppRoutes() {
         />
 
         <Route
+          path="/my-complaints"
+          element={
+            <UserRoute>
+              <Complaints />
+            </UserRoute>
+          }
+        />
+
+        <Route
           path="/housekeeping"
           element={
             <AdminRoute>
               <Housekeeping />
+            </AdminRoute>
+          }
+        />
+
+        <Route
+          path="/food-menu"
+          element={
+            <AdminRoute>
+              <MealMenu />
             </AdminRoute>
           }
         />

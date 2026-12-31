@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import axios from 'axios';
 import {
   Box,
   Button,
@@ -59,7 +60,10 @@ export default function Register() {
       navigate('/');
     } catch (error) {
       console.error('Unable to create account:', error);
-      alert('Unable to create your account. Please try again.');
+      const message = axios.isAxiosError<{ message?: string }>(error)
+        ? error.response?.data?.message
+        : undefined;
+      alert(message ?? 'Unable to create your account. Please try again.');
     } finally {
       setSubmitting(false);
     }

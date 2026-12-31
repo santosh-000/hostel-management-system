@@ -7,6 +7,7 @@ import {
   Report,
   CleaningServices,
   Payments,
+  RestaurantMenu,
 } from '@mui/icons-material';
 
 import {
@@ -103,6 +104,11 @@ export default function Sidebar() {
             path: '/housekeeping',
             icon: <CleaningServices />,
           },
+          {
+            title: 'Food Menu',
+            path: '/food-menu',
+            icon: <RestaurantMenu />,
+          },
         ]
       : [
           {
@@ -133,6 +139,11 @@ export default function Sidebar() {
             title: 'My Payments',
             path: '/my-payments',
             icon: <Payments />,
+          },
+          {
+            title: 'Complaints',
+            path: '/my-complaints',
+            icon: <Report />,
           },
         ];
 

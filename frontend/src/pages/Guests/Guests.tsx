@@ -1,5 +1,6 @@
 
 import Layout from '../../components/Layout';
+import axios from 'axios';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import IconButton from '@mui/material/IconButton';
@@ -18,10 +19,12 @@ deleteGuest,
 approveGuest,
 rejectGuest,
 } from '../../services/guestService';
+import { sendSms } from '../../services/notificationService';
 
 import {
   Box,
   Button,
+  Alert,
   Card,
   CardContent,
   Chip,
@@ -55,6 +58,11 @@ import {
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 
 export default function Guests() {
+  const [smsFeedback, setSmsFeedback] = useState<{
+    severity: 'success' | 'warning' | 'error';
+    message: string;
+  } | null>(null);
+
   const [open, setOpen] = useState(false);
 
   const [stayType, setStayType] =
@@ -279,8 +287,13 @@ const handleApproveGuest =
       );
 
       await loadGuests();
+      await notifyGuestStatus(guestId, 'approved');
     } catch (error) {
-      console.error(error);
+      console.error('Unable to approve guest:', error);
+      setSmsFeedback({
+        severity: 'error',
+        message: 'Guest approval failed. Please try again.',
+      });
     }
   };
 
@@ -294,10 +307,59 @@ const handleRejectGuest =
       );
 
       await loadGuests();
+      await notifyGuestStatus(guestId, 'rejected');
     } catch (error) {
-      console.error(error);
+      console.error('Unable to reject guest:', error);
+      setSmsFeedback({
+        severity: 'error',
+        message: 'Guest rejection failed. Please try again.',
+      });
     }
   };
+
+const notifyGuestStatus = async (
+  guestId: string,
+  status: 'approved' | 'rejected',
+) => {
+  const guest = rows.find(
+    (item: {
+      guestId: string;
+      guestName?: string;
+      phone?: string | null;
+    }) => item.guestId === guestId,
+  );
+  if (!guest?.phone?.trim()) {
+    setSmsFeedback({
+      severity: 'warning',
+      message: `Guest ${status}, but an SMS could not be sent because no mobile number is registered.`,
+    });
+    return;
+  }
+
+  const message = status === 'approved'
+    ? `Hello ${guest.guestName}, your hostel registration has been approved. Please sign in to view your details.`
+    : `Hello ${guest.guestName}, your hostel registration was not approved. Please contact the hostel administrator for assistance.`;
+
+  try {
+    await sendSms({
+      phone: guest.phone.trim(),
+      message,
+    });
+    setSmsFeedback({
+      severity: 'success',
+      message: `Guest ${status}; an SMS was sent to the registered mobile number.`,
+    });
+  } catch (error) {
+    console.error('Unable to send guest status SMS:', error);
+    const providerMessage = axios.isAxiosError<{ message?: string }>(error)
+      ? error.response?.data?.message
+      : undefined;
+    setSmsFeedback({
+      severity: 'warning',
+      message: `Guest ${status}, but the SMS was not sent${providerMessage ? `: ${providerMessage}` : '.'}`,
+    });
+  }
+};
 
   const handleViewGuest = (
   guest: any,
@@ -490,6 +552,16 @@ const handleRejectGuest =
       >
         Guest Management
       </Typography>
+
+      {smsFeedback && (
+        <Alert
+          severity={smsFeedback.severity}
+          onClose={() => setSmsFeedback(null)}
+          sx={{ mb: 3 }}
+        >
+          {smsFeedback.message}
+        </Alert>
+      )}
 
       <Grid
         container

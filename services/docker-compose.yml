@@ -1,0 +1,140 @@
+services:
+  gateway:
+    build:
+      context: ..
+      dockerfile: services/gateway/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      IDENTITY_SERVICE_URL: http://identity-service:8081
+      RESERVATION_SERVICE_URL: http://reservation-service:8082
+      GUEST_SERVICE_URL: http://guest-service:8083
+      OPERATIONS_SERVICE_URL: http://operations-service:8084
+    depends_on:
+      - identity-service
+      - reservation-service
+      - guest-service
+      - operations-service
+
+  identity-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: identity
+      POSTGRES_USER: hostel
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-hostel-local-password}
+    volumes:
+      - identity-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hostel -d identity"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  reservation-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: reservation
+      POSTGRES_USER: hostel
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-hostel-local-password}
+    volumes:
+      - reservation-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hostel -d reservation"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  guest-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: guest
+      POSTGRES_USER: hostel
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-hostel-local-password}
+    volumes:
+      - guest-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hostel -d guest"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  operations-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: operations
+      POSTGRES_USER: hostel
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-hostel-local-password}
+    volumes:
+      - operations-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hostel -d operations"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  identity-service:
+    build:
+      context: ..
+      dockerfile: services/identity-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://identity-db:5432/identity
+      DB_USERNAME: hostel
+      DB_PASSWORD: ${DB_PASSWORD:-hostel-local-password}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-this-secret-before-deploying-1234567890}
+      APP_ADMIN_EMAIL: ${APP_ADMIN_EMAIL:-}
+      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:3000}
+    depends_on:
+      identity-db:
+        condition: service_healthy
+
+  reservation-service:
+    build:
+      context: ..
+      dockerfile: services/reservation-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://reservation-db:5432/reservation
+      DB_USERNAME: hostel
+      DB_PASSWORD: ${DB_PASSWORD:-hostel-local-password}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-this-secret-before-deploying-1234567890}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:3000}
+    depends_on:
+      reservation-db:
+        condition: service_healthy
+
+  guest-service:
+    build:
+      context: ..
+      dockerfile: services/guest-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://guest-db:5432/guest
+      DB_USERNAME: hostel
+      DB_PASSWORD: ${DB_PASSWORD:-hostel-local-password}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-this-secret-before-deploying-1234567890}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:3000}
+    depends_on:
+      guest-db:
+        condition: service_healthy
+
+  operations-service:
+    build:
+      context: ..
+      dockerfile: services/operations-service/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://operations-db:5432/operations
+      DB_USERNAME: hostel
+      DB_PASSWORD: ${DB_PASSWORD:-hostel-local-password}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-this-secret-before-deploying-1234567890}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:3000}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_PHONE_NUMBER: ${TWILIO_PHONE_NUMBER:-}
+    depends_on:
+      operations-db:
+        condition: service_healthy
+
+volumes:
+  identity-data:
+  reservation-data:
+  guest-data:
+  operations-data:

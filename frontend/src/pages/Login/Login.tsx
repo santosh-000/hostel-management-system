@@ -289,7 +289,7 @@ Create Account
               fontSize: '0.8rem',
             }}
           >
-            admin@hostel.com / admin123
+            admin@example.com / Hostel-local-2026
           </Typography>
 
           <Typography
