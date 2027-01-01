@@ -10,7 +10,10 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "lint:server": "eslint server.mjs server.test.mjs",
+    "preview": "vite preview",
+    "start": "node server.mjs",
+    "test:server": "node --test server.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "9.39.1",

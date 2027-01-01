@@ -6,4 +6,7 @@ RUN mvn -B -f services/pom.xml -pl identity-service -am package -DskipTests
 FROM eclipse-temurin:17-jre
 WORKDIR /app
 COPY --from=build /workspace/services/identity-service/target/identity-service-1.0.0.jar app.jar
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENV SPRING_PROFILES_ACTIVE=eks
+USER 10001:10001
+EXPOSE 8081
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-XX:+ExitOnOutOfMemoryError", "-jar", "app.jar"]

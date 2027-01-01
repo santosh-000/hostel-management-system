@@ -6,4 +6,7 @@ RUN mvn -B -f services/pom.xml -pl operations-service -am package -DskipTests
 FROM eclipse-temurin:17-jre
 WORKDIR /app
 COPY --from=build /workspace/services/operations-service/target/operations-service-1.0.0.jar app.jar
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENV SPRING_PROFILES_ACTIVE=eks
+USER 10001:10001
+EXPOSE 8084
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-XX:+ExitOnOutOfMemoryError", "-jar", "app.jar"]

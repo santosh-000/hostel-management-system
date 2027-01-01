@@ -31,6 +31,7 @@ npm run dev
 ```
 
 `frontend/.env.example` points the UI at the local gateway. Set `VITE_API_BASE_URL` in `frontend/.env.local` to override it.
+Production frontend builds require `VITE_API_BASE_URL` to be an absolute HTTPS URL ending in `/api`; this prevents silently shipping a bundle that calls `localhost` or a non-TLS API.
 
 ## Run locally without Docker
 
@@ -64,15 +65,20 @@ mvn -f services/pom.xml test
 
 ## Build and publish service images
 
-Each backend service has its own GitHub Actions workflow: gateway, identity, reservation, guest, and operations. A workflow runs when its service, the shared security module, or the Maven parent changes. Pull requests verify only the affected service and its Maven dependencies; pushes to `dev_311226` also publish only that service's image to Amazon ECR. Each image is tagged with the commit SHA and workflow run attempt. These workflows do not deploy to EKS.
+Each backend service has its own GitHub Actions workflow: gateway, identity, reservation, guest, and operations. The frontend has a separate Node.js image workflow. A workflow runs when its service or related files change. Pull requests verify the affected component; pushes to `dev_311226` also publish that component's image to Amazon ECR. Each image is tagged with the commit SHA and workflow run attempt. These workflows do not deploy to EKS.
 
 Configure these Actions repository variables before publishing:
 
 - `AWS_REGION`: region containing the ECR repositories.
 - `AWS_ROLE_ARN`: IAM role trusted for this repository's GitHub OIDC identity and the `dev_311226` branch, with ECR image push permissions.
 - `ECR_REPOSITORY_PREFIX`: the ECR repository prefix; each service repository is named `<prefix>/<service>`.
+- `VITE_API_BASE_URL`: the public HTTPS API base URL ending in `/api`, used when building the frontend image.
 
-The ECR repositories must exist before publishing. Pull requests do not request AWS credentials or publish images. The frontend is not included because it has no Dockerfile and is deployed separately as static assets.
+The ECR repositories must exist before publishing, including `<prefix>/frontend`. Pull requests do not request AWS credentials or publish images. The frontend image runs a Node.js static server and falls back to `index.html` for client-side routes.
+
+For EKS, set `FRONTEND_ORIGIN` to the exact HTTPS frontend origin (scheme and host, without a path) and `VITE_API_BASE_URL` to the HTTPS API URL ending in `/api`. The API ingress must have its DNS name and TLS certificate configured; otherwise an HTTPS frontend cannot call the API securely.
+
+The backend images activate the `eks` Spring profile. Supply `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, and `CORS_ALLOWED_ORIGINS` to each backend pod. Use the same `JWT_SECRET` in all services. The gateway also requires `IDENTITY_SERVICE_URL`, `RESERVATION_SERVICE_URL`, `GUEST_SERVICE_URL`, and `OPERATIONS_SERVICE_URL` pointing to the Kubernetes Services. Missing EKS settings fail startup instead of falling back to H2 or development secrets. Set `APP_ADMIN_EMAIL` and `APP_ADMIN_PASSWORD` on identity-service if using its optional startup admin seeding.
 
 ## API routes
 
@@ -89,6 +95,8 @@ Registration and login are public. Other endpoints require a bearer token. User 
 ## Database ownership
 
 Each service has its own database and Flyway migration history. The initial service schemas are initialized when their databases are first created. Existing data in the former single backend database is not copied automatically; migrate/export that data before switching an existing deployment.
+
+The service dependencies and migrations currently target PostgreSQL for deployment (and H2 for local development/tests). They are not compatible with Amazon RDS for Oracle without Oracle JDBC/Flyway support, Oracle-specific migrations, and a matching schema bootstrap.
 
 Guest approval and rejection send an SMS to the phone number on the guest registration. Configure `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_PHONE_NUMBER` in the operations service environment for delivery. Without these values, the registration status still changes and the admin sees that SMS delivery failed. The frontend uses the gateway URL, configurable with `VITE_API_BASE_URL`.
 

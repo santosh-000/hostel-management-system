@@ -1,0 +1,107 @@
+name: Build and publish frontend image
+
+on:
+  push:
+    branches:
+      - dev_311226
+    paths:
+      - "frontend/**"
+      - ".github/workflows/build-frontend-image.yml"
+  pull_request:
+    branches:
+      - dev_311226
+    paths:
+      - "frontend/**"
+      - ".github/workflows/build-frontend-image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify frontend image
+    runs-on: ubuntu-latest
+    env:
+      VITE_API_BASE_URL: https://api.example.test/api
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: Lint frontend server
+        run: npm run lint:server
+        working-directory: frontend
+
+      - name: Build frontend
+        run: npm run build
+        working-directory: frontend
+
+      - name: Test Node.js static server
+        run: npm run test:server
+        working-directory: frontend
+
+      - name: Build frontend container
+        run: docker build --build-arg VITE_API_BASE_URL=https://api.example.test/api --tag hostel-frontend:verify ./frontend
+
+  publish:
+    name: Publish frontend image
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev_311226'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ECR_REPOSITORY_PREFIX: ${{ vars.ECR_REPOSITORY_PREFIX }}
+      IMAGE_TAG: ${{ github.sha }}-${{ github.run_attempt }}
+      VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Validate publishing configuration
+        run: |
+          test -n "$AWS_REGION" || { echo "::error::Set the AWS_REGION repository variable."; exit 1; }
+          test -n "$ECR_REPOSITORY_PREFIX" || { echo "::error::Set the ECR_REPOSITORY_PREFIX repository variable."; exit 1; }
+          test -n "$VITE_API_BASE_URL" || { echo "::error::Set the VITE_API_BASE_URL repository variable."; exit 1; }
+
+      - name: Configure AWS credentials with GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: true
+          build-args: |
+            VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL }}
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY_PREFIX }}/frontend:${{ env.IMAGE_TAG }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
