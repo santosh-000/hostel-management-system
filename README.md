@@ -64,7 +64,7 @@ mvn -f services/pom.xml test
 
 ## Build and publish service images
 
-The `Build and publish service images` GitHub Actions workflow verifies the backend on pull requests to `dev_311226`. On pushes to that branch, it also builds and pushes the gateway, identity, reservation, guest, and operations images to Amazon ECR. Each image is tagged with the commit SHA and workflow run attempt; the workflow does not deploy to EKS.
+Each backend service has its own GitHub Actions workflow: gateway, identity, reservation, guest, and operations. A workflow runs when its service, the shared security module, or the Maven parent changes. Pull requests verify only the affected service and its Maven dependencies; pushes to `dev_311226` also publish only that service's image to Amazon ECR. Each image is tagged with the commit SHA and workflow run attempt. These workflows do not deploy to EKS.
 
 Configure these Actions repository variables before publishing:
 
@@ -72,7 +72,7 @@ Configure these Actions repository variables before publishing:
 - `AWS_ROLE_ARN`: IAM role trusted for this repository's GitHub OIDC identity and the `dev_311226` branch, with ECR image push permissions.
 - `ECR_REPOSITORY_PREFIX`: the ECR repository prefix; each service repository is named `<prefix>/<service>`.
 
-The ECR repositories must exist before the workflow runs. Pull requests only run backend verification and do not request AWS credentials or publish images.
+The ECR repositories must exist before publishing. Pull requests do not request AWS credentials or publish images. The frontend is not included because it has no Dockerfile and is deployed separately as static assets.
 
 ## API routes
 

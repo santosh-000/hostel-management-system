@@ -1,0 +1,86 @@
+name: Build and publish gateway image
+
+on:
+  push:
+    branches:
+      - dev_311226
+    paths:
+      - ".dockerignore"
+      - "services/pom.xml"
+      - "services/common-security/**"
+      - "services/gateway/**"
+      - ".github/workflows/build-gateway-image.yml"
+  pull_request:
+    branches:
+      - dev_311226
+    paths:
+      - ".dockerignore"
+      - "services/pom.xml"
+      - "services/common-security/**"
+      - "services/gateway/**"
+      - ".github/workflows/build-gateway-image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gateway-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify gateway
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Run gateway tests
+        run: mvn -B -f services/pom.xml -pl gateway -am verify
+
+  publish:
+    name: Publish gateway image
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev_311226'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ECR_REPOSITORY_PREFIX: ${{ vars.ECR_REPOSITORY_PREFIX }}
+      IMAGE_TAG: ${{ github.sha }}-${{ github.run_attempt }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials with GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push gateway image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: services/gateway/Dockerfile
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY_PREFIX }}/gateway:${{ env.IMAGE_TAG }}
+          cache-from: type=gha,scope=gateway
+          cache-to: type=gha,mode=max,scope=gateway
