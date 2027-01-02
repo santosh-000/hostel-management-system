@@ -3,11 +3,6 @@ name: Publish Hostel EKS images
 on:
   workflow_dispatch:
     inputs:
-      source_ref:
-        description: Application branch to build
-        required: true
-        type: string
-        default: app-dev311226-image-workflow
       aws_role_arn:
         description: GitHub OIDC image-publishing role ARN from Terraform output
         required: true
@@ -55,7 +50,7 @@ jobs:
       - name: Check out application source
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.source_ref }}
+          ref: ${{ github.ref }}
           path: source
 
       - name: Set image tag
