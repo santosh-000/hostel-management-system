@@ -3,7 +3,7 @@ name: Build and publish guest service image
 on:
   push:
     branches:
-      - dev_311226
+      - app-dev311226-image-workflow
     paths:
       - ".dockerignore"
       - "services/pom.xml"
@@ -12,7 +12,7 @@ on:
       - ".github/workflows/build-guest-service-image.yml"
   pull_request:
     branches:
-      - dev_311226
+      - app-dev311226-image-workflow
     paths:
       - ".dockerignore"
       - "services/pom.xml"
@@ -48,7 +48,7 @@ jobs:
 
   publish:
     name: Publish guest service image
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev_311226'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/app-dev311226-image-workflow'
     needs: verify
     runs-on: ubuntu-latest
     permissions:
