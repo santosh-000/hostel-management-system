@@ -1,0 +1,170 @@
+name: Publish Hostel EKS images
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Application branch to build
+        required: true
+        type: string
+        default: app-dev311226-image-workflow
+      aws_role_arn:
+        description: GitHub OIDC image-publishing role ARN from Terraform output
+        required: true
+        type: string
+      aws_region:
+        description: AWS region containing the ECR repositories
+        required: true
+        type: string
+        default: ap-south-1
+      ecr_repository_prefix:
+        description: ECR repository prefix from Terraform output
+        required: true
+        type: string
+        default: hostel-dev
+      publish_frontend:
+        description: Also build the frontend (requires its final HTTPS API URL)
+        required: true
+        type: boolean
+        default: false
+      vite_api_base_url:
+        description: HTTPS API URL ending in /api; required only when publishing the frontend
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-eks-images
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and push ECR images
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: ${{ inputs.aws_region }}
+      ECR_REPOSITORY_PREFIX: ${{ inputs.ecr_repository_prefix }}
+      PUBLISH_FRONTEND: ${{ inputs.publish_frontend }}
+      VITE_API_BASE_URL: ${{ inputs.vite_api_base_url }}
+
+    steps:
+      - name: Check out application source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref }}
+          path: source
+
+      - name: Set image tag
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_sha="$(git -C source rev-parse --short=12 HEAD)"
+          echo "tag=${source_sha}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+
+      - name: Validate publishing inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${AWS_REGION:?Provide the AWS region.}"
+          : "${ECR_REPOSITORY_PREFIX:?Provide the ECR repository prefix from Terraform output.}"
+          if [[ "$PUBLISH_FRONTEND" == "true" ]]; then
+            : "${VITE_API_BASE_URL:?Provide the final HTTPS API URL ending in /api to publish the frontend.}"
+          fi
+
+      - name: Configure AWS credentials with GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ inputs.aws_role_arn }}
+          aws-region: ${{ inputs.aws_region }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push gateway
+        uses: docker/build-push-action@v6
+        with:
+          context: ./source
+          file: ./source/services/gateway/Dockerfile
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY_PREFIX }}/gateway:${{ steps.image.outputs.tag }}
+          cache-from: type=gha,scope=eks-gateway
+          cache-to: type=gha,mode=max,scope=eks-gateway
+
+      - name: Build and push identity service
+        uses: docker/build-push-action@v6
+        with:
+          context: ./source
+          file: ./source/services/identity-service/Dockerfile
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY_PREFIX }}/identity-service:${{ steps.image.outputs.tag }}
+          cache-from: type=gha,scope=eks-identity-service
+          cache-to: type=gha,mode=max,scope=eks-identity-service
+
+      - name: Build and push reservation service
+        uses: docker/build-push-action@v6
+        with:
+          context: ./source
+          file: ./source/services/reservation-service/Dockerfile
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY_PREFIX }}/reservation-service:${{ steps.image.outputs.tag }}
+          cache-from: type=gha,scope=eks-reservation-service
+          cache-to: type=gha,mode=max,scope=eks-reservation-service
+
+      - name: Build and push guest service
+        uses: docker/build-push-action@v6
+        with:
+          context: ./source
+          file: ./source/services/guest-service/Dockerfile
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY_PREFIX }}/guest-service:${{ steps.image.outputs.tag }}
+          cache-from: type=gha,scope=eks-guest-service
+          cache-to: type=gha,mode=max,scope=eks-guest-service
+
+      - name: Build and push operations service
+        uses: docker/build-push-action@v6
+        with:
+          context: ./source
+          file: ./source/services/operations-service/Dockerfile
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY_PREFIX }}/operations-service:${{ steps.image.outputs.tag }}
+          cache-from: type=gha,scope=eks-operations-service
+          cache-to: type=gha,mode=max,scope=eks-operations-service
+
+      - name: Build and push frontend
+        if: inputs.publish_frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./source/frontend
+          file: ./source/frontend/Dockerfile
+          push: true
+          build-args: |
+            VITE_API_BASE_URL=${{ inputs.vite_api_base_url }}
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY_PREFIX }}/frontend:${{ steps.image.outputs.tag }}
+          cache-from: type=gha,scope=eks-frontend
+          cache-to: type=gha,mode=max,scope=eks-frontend
+
+      - name: Publish image references
+        env:
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
+          IMAGE_TAG: ${{ steps.image.outputs.tag }}
+        shell: bash
+        run: |
+          {
+            echo "## Published ECR image references"
+            echo
+            for repository in gateway identity-service reservation-service guest-service operations-service; do
+              echo "- \`${ECR_REGISTRY}/${ECR_REPOSITORY_PREFIX}/${repository}:${IMAGE_TAG}\`"
+            done
+            if [[ "$PUBLISH_FRONTEND" == "true" ]]; then
+              echo "- \`${ECR_REGISTRY}/${ECR_REPOSITORY_PREFIX}/frontend:${IMAGE_TAG}\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
